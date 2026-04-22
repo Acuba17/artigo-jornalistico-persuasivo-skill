@@ -1,0 +1,74 @@
+name: Validate Skill
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate skill structure
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+          import unicodedata
+
+          skill = Path("skills/artigo-jornalistico-persuasivo")
+          skill_md = skill / "SKILL.md"
+
+          if not skill_md.exists():
+              sys.exit("Missing SKILL.md")
+
+          text = skill_md.read_text(encoding="utf-8")
+          if not text.startswith("---\n"):
+              sys.exit("SKILL.md must start with YAML frontmatter")
+
+          try:
+              _, frontmatter, body = text.split("---", 2)
+          except ValueError:
+              sys.exit("Invalid YAML frontmatter delimiters")
+
+          fields = {}
+          for line in frontmatter.strip().splitlines():
+              if ":" in line:
+                  key, value = line.split(":", 1)
+                  fields[key.strip()] = value.strip()
+
+          name = fields.get("name")
+          description = fields.get("description")
+
+          if name != "artigo-jornalistico-persuasivo":
+              sys.exit("Invalid skill name")
+
+          if not re.fullmatch(r"[a-z0-9-]+", name):
+              sys.exit("Skill name must use lowercase letters, digits, and hyphens")
+
+          if not description or len(description) < 80:
+              sys.exit("Description is missing or too short")
+
+          refs = [
+              "references/matriz-de-vozes.md",
+              "references/ganchos-e-aberturas.md",
+              "references/modelos-psicologicos.md",
+              "references/jornalismo-responsavel.md",
+              "references/checklist-10-10.md",
+          ]
+
+          for ref in refs:
+              if not (skill / ref).exists():
+                  sys.exit(f"Missing reference: {ref}")
+
+          normalized_body = unicodedata.normalize("NFC", body)
+
+          if "## Fluxo Obrigat" not in normalized_body:
+              sys.exit("Missing required workflow section")
+
+          print("Skill structure is valid.")
+          PY
